@@ -118,14 +118,26 @@ Backend STT uses Gemini multimodal input. Neural TTS is selected under Settings;
 - Add provider-specific rate limiting and authentication before exposing publicly.
 - Keep API keys server-side only.
 
-## GitHub Pages
+## Deployment
 
-The frontend is deployed through `.github/workflows/pages.yml`. After the repository is pushed:
+The GitHub Pages site hosts only the frontend. The FastAPI backend must be deployed separately for chat and saved conversation history.
 
-1. Open repository Settings.
-2. Open Pages.
-3. Set Source to **GitHub Actions**.
-4. Use the Actions deployment URL:
-   `https://bavaji12.github.io/Advanced-Voice-Assistant-Web-Application/`
+### Deploy the backend to Render
 
-GitHub Pages hosts the frontend. The FastAPI backend must be deployed separately with HTTPS (for example, Render or Railway), then set `VITE_API_BASE_URL` in the Pages workflow or build environment. The `GEMINI_API_KEY` must remain in the backend environment, never in the frontend.
+1. In Render, choose **New → Blueprint** and connect this repository.
+2. Set `GEMINI_API_KEY` when prompted. Keep it in Render; never add it to GitHub or the frontend.
+3. Wait for the `voice-ai-backend` service to become healthy. Copy its HTTPS service URL.
+4. In the GitHub repository, open **Settings → Secrets and variables → Actions → Variables** and add:
+   - `VITE_API_BASE_URL`: the backend HTTPS URL, such as `https://voice-ai-backend.onrender.com`
+   - `VITE_WS_BASE_URL`: its WebSocket URL, such as `wss://voice-ai-backend.onrender.com`
+5. Run the **Deploy frontend to GitHub Pages** workflow again from the Actions tab.
+
+The Render free service may sleep when idle and its local SQLite storage is ephemeral. Use a persistent database for production deployments.
+
+### GitHub Pages
+
+The frontend is deployed through `.github/workflows/pages.yml`:
+
+1. Open repository Settings → Pages.
+2. Set Source to **GitHub Actions**.
+3. The live frontend is at `https://bavaji12.github.io/Advanced-Voice-Assistant-Web-Application/`.

@@ -6,7 +6,8 @@ export class VoiceWebSocket {
   constructor(private sessionId: string, private onEvent: (event: Record<string, unknown>) => void) {}
 
   connect() {
-    const base = import.meta.env.VITE_WS_BASE_URL || "ws://localhost:8000";
+    const base = import.meta.env.VITE_WS_BASE_URL;
+    if (!base) return;
     this.socket = new WebSocket(`${base}/ws/voice/${this.sessionId}`);
     this.socket.onmessage = (message) => this.onEvent(JSON.parse(message.data));
     this.socket.onclose = () => this.scheduleReconnect();

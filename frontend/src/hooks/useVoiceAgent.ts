@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { api } from "../services/api";
+import { api, isBackendConfigured } from "../services/api";
 import { VoiceWebSocket } from "../services/websocket";
 import type { Conversation, Message, VoiceSettings, VoiceState } from "../types/voice";
 import { useMicrophone } from "./useMicrophone";
@@ -22,6 +22,7 @@ export function useVoiceAgent(settings: VoiceSettings) {
   const activeRequest = useRef("");
 
   const refreshConversations = useCallback(async () => {
+    if (!isBackendConfigured) return;
     try {
       setConversations(await api.listConversations());
     } catch (err) {
@@ -74,6 +75,11 @@ export function useVoiceAgent(settings: VoiceSettings) {
   const sendMessage = useCallback(async (text: string) => {
     const clean = text.trim();
     if (!clean) return;
+    if (!isBackendConfigured) {
+      setError("Backend is not configured for this deployment. The API must be deployed before chat can be used.");
+      setState("ERROR");
+      return;
+    }
     if (!conversation) {
       const created = await api.createConversation();
       setConversation(created);
@@ -135,6 +141,10 @@ export function useVoiceAgent(settings: VoiceSettings) {
   }, [recognition.finalText, state, recognition, stopListening, sendMessage]);
 
   const newConversation = async () => {
+    if (!isBackendConfigured) {
+      setError("Backend is not configured for this deployment. Deploy the API before creating saved conversations.");
+      return;
+    }
     speech.stop();
     stopListening();
     const created = await api.createConversation();
@@ -145,6 +155,7 @@ export function useVoiceAgent(settings: VoiceSettings) {
   };
 
   const openConversation = async (id: string) => {
+    if (!isBackendConfigured) return;
     const item = await api.getConversation(id);
     setConversation(item);
     setMessages(item.messages);
@@ -152,6 +163,7 @@ export function useVoiceAgent(settings: VoiceSettings) {
   };
 
   const deleteConversation = async (id: string) => {
+    if (!isBackendConfigured) return;
     await api.deleteConversation(id);
     if (conversation?.id === id) {
       setConversation(null);

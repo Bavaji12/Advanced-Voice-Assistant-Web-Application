@@ -53,6 +53,9 @@ button { cursor: pointer; }
 .chat-input button { display:grid;place-items:center;width:36px;height:36px;margin-right:4px;border:0;border-radius:9px;background:#27272a;color:#a1a1aa; }
 .chat-input button:not(:disabled) { background:#7c3aed;color:white; }
 .toast { position:absolute; top:18px; left:50%; transform:translateX(-50%); z-index:10; max-width:min(520px,90%); border:1px solid #7f1d1d;border-radius:9px;background:#450a0af0;color:#fecaca;padding:10px 14px;font-size:13px; }
+.backend-notice { position:absolute;top:18px;left:50%;transform:translateX(-50%);z-index:9;display:grid;gap:4px;width:min(560px,calc(100% - 32px));border:1px solid #854d0e;border-radius:10px;background:#422006eF;color:#fde68a;padding:11px 14px;font-size:12px; }
+.backend-notice strong { font-size:13px; }
+.toast-below-notice { top:88px; }
 .mobile-menu { display:none; }
 .sidebar-backdrop { display:none; }
 
