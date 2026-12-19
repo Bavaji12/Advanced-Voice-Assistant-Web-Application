@@ -42,10 +42,18 @@ export interface ChatRequest {
   message: string;
   conversation_id: string | null;
   system_prompt?: string;
+  model?: string;
   temperature: number;
   response_length: VoiceSettings["verbosity"];
   request_id?: string;
 }
+
+export type BackendStatus =
+  | "checking"
+  | "connected"
+  | "degraded"
+  | "unavailable"
+  | "unconfigured";
 
 export interface ChatResponse {
   conversation_id: string;
@@ -67,6 +75,8 @@ declare global {
     lang: string;
     onresult: ((event: SpeechRecognitionEvent) => void) | null;
     onerror: ((event: SpeechRecognitionErrorEvent) => void) | null;
+    onstart: (() => void) | null;
+    onend: (() => void) | null;
     start(): void;
     stop(): void;
     abort(): void;

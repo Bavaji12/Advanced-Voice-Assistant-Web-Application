@@ -9,7 +9,7 @@ class SttService:
         if not api_key:
             raise RuntimeError("GEMINI_API_KEY is not configured")
 
-        model = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+        model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
         import base64
         payload = {
             "contents": [{"role": "user", "parts": [
@@ -18,8 +18,13 @@ class SttService:
             ]}],
         }
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-        async with httpx.AsyncClient(timeout=60) as client:
-            response = await client.post(url, params={"key": api_key}, json=payload)
+        try:
+            async with httpx.AsyncClient(timeout=90) as client:
+                response = await client.post(url, params={"key": api_key}, json=payload)
+        except httpx.TimeoutException as exc:
+            raise RuntimeError("Speech transcription timed out. Please try again.") from exc
+        except httpx.RequestError as exc:
+            raise RuntimeError("Speech transcription is temporarily unavailable.") from exc
         if response.status_code >= 400:
             raise RuntimeError("Speech transcription provider request failed")
         data = response.json()

@@ -17,9 +17,12 @@ async def chat(request: ChatRequest, db: Session = Depends(get_db)):
             request.conversation_id,
             request.message,
             request.system_prompt,
+            request.model,
             request.temperature,
             request.response_length,
         )
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     return ChatResponse(conversation_id=conversation.id, message=message, request_id=request.request_id)

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 
+from ..schemas import SynthesizeRequest
 from ..services.stt_service import SttService
 from ..services.tts_service import TtsService
 
@@ -12,10 +13,11 @@ async def transcribe(
     file: UploadFile = File(...),
     language: str = Form("en-US"),
 ):
-    audio = await file.read()
+    max_audio_bytes = 25 * 1024 * 1024
+    audio = await file.read(max_audio_bytes + 1)
     if not audio:
         raise HTTPException(status_code=400, detail="Audio file is empty")
-    if len(audio) > 25 * 1024 * 1024:
+    if len(audio) > max_audio_bytes:
         raise HTTPException(status_code=413, detail="Audio file is too large")
     try:
         text = await SttService().transcribe(audio, file.content_type or "audio/webm", language)
@@ -25,17 +27,12 @@ async def transcribe(
 
 
 @router.post("/synthesize")
-async def synthesize(payload: dict):
-    text = str(payload.get("text", "")).strip()
-    if not text:
-        raise HTTPException(status_code=400, detail="Text is required")
-    if len(text) > 5000:
-        raise HTTPException(status_code=413, detail="Text is too long")
+async def synthesize(payload: SynthesizeRequest):
     try:
         audio, content_type = await TtsService().synthesize(
-            text,
-            str(payload.get("voice", "alloy")),
-            float(payload.get("speed", 1.0)),
+            payload.text,
+            payload.voice,
+            payload.speed,
         )
     except (RuntimeError, ValueError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc

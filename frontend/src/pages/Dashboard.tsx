@@ -8,7 +8,6 @@ import { StatusIndicator } from "../components/StatusIndicator";
 import { TranscriptPanel } from "../components/TranscriptPanel";
 import { VoiceOrb } from "../components/VoiceOrb";
 import { useVoiceAgent } from "../hooks/useVoiceAgent";
-import { isBackendConfigured } from "../services/api";
 import type { VoiceSettings } from "../types/voice";
 
 export function Dashboard({
@@ -37,17 +36,30 @@ export function Dashboard({
         />
       </div>
       <main className="voice-stage">
-        {agent.error && (
-          <div className={`toast ${!isBackendConfigured ? "toast-below-notice" : ""}`}>
-            {agent.error}
-          </div>
-        )}
-        {!isBackendConfigured && (
-          <div className="backend-notice" role="status">
-            <strong>Voice AI backend is not connected</strong>
-            <span>Deploy the backend and configure the GitHub repository variables to enable chat and history.</span>
-          </div>
-        )}
+        {agent.error && <div className="toast">{agent.error}</div>}
+        <div className={`backend-notice ${agent.backendStatus}`} role="status">
+          <strong>
+            {{
+              checking: "Connecting to Voice AI…",
+              connected: "Voice AI backend connected",
+              degraded: "Backend connected; Gemini is not configured",
+              unavailable: "Voice AI backend unavailable",
+              unconfigured: "Voice AI backend is not configured",
+            }[agent.backendStatus]}
+          </strong>
+          <span>
+            {{
+              checking: "The service may be waking from sleep; the first connection can take a little longer.",
+              connected: agent.webSocketStatus === "connected" ? "REST and secure WebSocket are connected." : "Ready for chat and saved conversations.",
+              degraded: "Check the Gemini API key in the backend environment.",
+              unavailable: "Check the backend URL or retry after the service wakes up.",
+              unconfigured: "Configure VITE_API_BASE_URL and VITE_WS_BASE_URL in the GitHub Pages build environment.",
+            }[agent.backendStatus]}
+          </span>
+          {agent.backendStatus === "unavailable" && (
+            <button type="button" onClick={() => void agent.checkBackend()}>Retry connection</button>
+          )}
+        </div>
         <VoiceOrb state={agent.state} level={agent.microphoneLevel} />
         <StatusIndicator state={agent.state} interim={agent.recognitionInterim} />
         <TranscriptPanel messages={agent.messages} />
@@ -59,7 +71,7 @@ export function Dashboard({
           onStop={agent.stopListening}
           onEnd={agent.endConversation}
         />
-        <ChatInput onSend={agent.sendMessage} disabled={agent.state === "THINKING"} />
+        <ChatInput onSend={agent.sendMessage} disabled={agent.isBusy} />
       </main>
     </div>
   );

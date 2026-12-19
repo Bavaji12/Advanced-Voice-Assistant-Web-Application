@@ -17,6 +17,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    environment: github-pages
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,6 +27,13 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
         working-directory: frontend
+      - name: Validate production backend URLs
+        run: |
+          [[ "$VITE_API_BASE_URL" == https://* ]] || { echo "::error::VITE_API_BASE_URL must be an HTTPS URL"; exit 1; }
+          [[ "$VITE_WS_BASE_URL" == wss://* ]] || { echo "::error::VITE_WS_BASE_URL must be a WSS URL"; exit 1; }
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          VITE_WS_BASE_URL: ${{ vars.VITE_WS_BASE_URL }}
       - run: npm run build
         working-directory: frontend
         env:

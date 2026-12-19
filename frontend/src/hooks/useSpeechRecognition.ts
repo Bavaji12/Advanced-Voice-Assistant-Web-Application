@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 interface SpeechRecognitionEventLike extends Event {
   results: SpeechRecognitionResultList;
   resultIndex: number;
 }
+
 interface SpeechRecognitionErrorEventLike extends Event {
   error: string;
 }
@@ -12,6 +13,8 @@ export function useSpeechRecognition(language: string) {
   const [interim, setInterim] = useState("");
   const [finalText, setFinalText] = useState("");
   const [supported, setSupported] = useState(false);
+  const [recognizing, setRecognizing] = useState(false);
+  const [error, setError] = useState("");
   const recognitionRef = useRef<SpeechRecognition | null>(null);
 
   useEffect(() => {
@@ -21,11 +24,19 @@ export function useSpeechRecognition(language: string) {
       setSupported(false);
       return;
     }
-    setSupported(true);
+
     const recognition = new SpeechRecognitionCtor();
     recognition.continuous = true;
     recognition.interimResults = true;
     recognition.lang = language;
+    recognition.onstart = () => setRecognizing(true);
+    recognition.onend = () => setRecognizing(false);
+    recognition.onerror = (event: SpeechRecognitionErrorEventLike) => {
+      setRecognizing(false);
+      if (event.error !== "aborted" && event.error !== "no-speech") {
+        setError(event.error);
+      }
+    };
     recognition.onresult = (event: SpeechRecognitionEventLike) => {
       let interimText = "";
       let completed = "";
@@ -37,15 +48,32 @@ export function useSpeechRecognition(language: string) {
       setInterim(interimText);
       if (completed) setFinalText((previous) => `${previous} ${completed}`.trim());
     };
+
     recognitionRef.current = recognition;
-    return () => recognition.abort();
+    setSupported(true);
+    return () => {
+      recognition.abort();
+      recognitionRef.current = null;
+    };
   }, [language]);
 
-  const start = () => recognitionRef.current?.start();
-  const stop = () => recognitionRef.current?.stop();
-  const reset = () => {
+  const start = useCallback(() => {
+    if (!recognitionRef.current || recognizing) return;
+    setError("");
+    try {
+      recognitionRef.current.start();
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "InvalidStateError") return;
+      throw error;
+    }
+  }, [recognizing]);
+
+  const stop = useCallback(() => recognitionRef.current?.stop(), []);
+  const reset = useCallback(() => {
     setInterim("");
     setFinalText("");
-  };
-  return { supported, interim, finalText, start, stop, reset };
+    setError("");
+  }, []);
+
+  return { supported, recognizing, interim, finalText, error, start, stop, reset };
 }

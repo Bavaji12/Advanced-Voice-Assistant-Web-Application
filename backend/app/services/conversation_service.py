@@ -31,17 +31,27 @@ class ConversationService:
         return True
 
     async def chat(self, conversation_id: str | None, message: str, system_prompt: str | None,
-                   temperature: float, response_length: str) -> tuple[Conversation, Message]:
-        conversation = self.get(conversation_id) if conversation_id else self.create()
-        if not conversation:
-            conversation = self.create()
+                   model: str | None, temperature: float, response_length: str) -> tuple[Conversation, Message]:
+        conversation = self.get(conversation_id) if conversation_id else Conversation(title="New conversation")
+        if conversation_id and not conversation:
+            raise ValueError("Conversation not found")
+        if conversation is None:
+            raise RuntimeError("Conversation could not be created")
 
+        self.db.add(conversation)
+        self.db.flush()
         user_message = Message(conversation_id=conversation.id, role="user", content=message)
         self.db.add(user_message)
         self.db.flush()
 
         history = [{"role": item.role, "content": item.content} for item in conversation.messages]
-        text = await self.gemini.generate(history, system_prompt, temperature, response_length)
+        try:
+            text = await self.gemini.generate(
+                history, system_prompt, temperature, response_length, model
+            )
+        except Exception:
+            self.db.rollback()
+            raise
 
         assistant_message = Message(conversation_id=conversation.id, role="assistant", content=text)
         conversation.title = message[:80] if conversation.title == "New conversation" else conversation.title

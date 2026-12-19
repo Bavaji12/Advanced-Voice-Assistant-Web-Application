@@ -39,7 +39,7 @@ Set `GEMINI_API_KEY` in `backend/.env`. Start the API:
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-For Gemini, use a Google AI Studio key and set `GEMINI_MODEL` if needed. The default model is `gemini-2.0-flash`.
+For Gemini, use a Google AI Studio key and set `GEMINI_MODEL` if needed. The default model is `gemini-3.5-flash-lite`.
 
 ### Frontend
 
@@ -131,6 +131,8 @@ The GitHub Pages site hosts only the frontend. The FastAPI backend must be deplo
    - `VITE_API_BASE_URL`: the backend HTTPS URL, such as `https://voice-ai-backend.onrender.com`
    - `VITE_WS_BASE_URL`: its WebSocket URL, such as `wss://voice-ai-backend.onrender.com`
 5. Run the **Deploy frontend to GitHub Pages** workflow again from the Actions tab.
+
+The Pages build reads both repository-level and `github-pages` environment-level Actions variables. Do not define Gemini credentials as frontend variables.
 
 The Render free service may sleep when idle and its local SQLite storage is ephemeral. Use a persistent database for production deployments.
 

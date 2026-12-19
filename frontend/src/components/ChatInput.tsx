@@ -1,13 +1,18 @@
 import { FormEvent, useState } from "react";
 import { Send } from "lucide-react";
 
-export function ChatInput({ onSend, disabled }: { onSend: (text: string) => void; disabled?: boolean }) {
+export function ChatInput({
+  onSend,
+  disabled,
+}: {
+  onSend: (text: string) => Promise<boolean>;
+  disabled?: boolean;
+}) {
   const [text, setText] = useState("");
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!text.trim()) return;
-    onSend(text);
-    setText("");
+    if (await onSend(text)) setText("");
   };
   return (
     <form className="chat-input" onSubmit={submit}>

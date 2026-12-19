@@ -1,67 +1,96 @@
 import type { ChatRequest, ChatResponse, Conversation } from "../types/voice";
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, "") || "";
+const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, "");
+const BASE_URL = configuredBaseUrl || (import.meta.env.DEV ? "http://localhost:8000" : "");
+const DEFAULT_TIMEOUT_MS = 120_000;
 const MISSING_BACKEND_MESSAGE =
-  "Backend is not configured for this deployment. Deploy the API and set the VITE_API_BASE_URL repository variable.";
+  "Backend URL is missing. Configure VITE_API_BASE_URL for the deployed frontend.";
 
 export const isBackendConfigured = Boolean(BASE_URL);
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
+async function fetchResponse(
+  path: string,
+  options?: RequestInit,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<Response> {
   if (!BASE_URL) throw new Error(MISSING_BACKEND_MESSAGE);
-  let response: Response;
+
+  const controller = new AbortController();
+  const timeout = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+  const cancel = () => controller.abort();
+  if (options?.signal?.aborted) controller.abort();
+  else options?.signal?.addEventListener("abort", cancel, { once: true });
+
   try {
-    response = await fetch(`${BASE_URL}${path}`, options);
+    return await fetch(`${BASE_URL}${path}`, {
+      ...options,
+      signal: controller.signal,
+    });
   } catch {
-    throw new Error("Cannot reach the Voice AI backend. Check its deployment URL and availability.");
+    if (options?.signal?.aborted) throw new Error("Request cancelled.");
+    if (controller.signal.aborted) {
+      throw new Error("The backend took too long to respond. It may be waking from sleep; please retry.");
+    }
+    throw new Error("Cannot reach the Voice AI backend. Check the service status and try again.");
+  } finally {
+    globalThis.clearTimeout(timeout);
+    options?.signal?.removeEventListener("abort", cancel);
   }
+}
+
+async function request<T>(
+  path: string,
+  options?: RequestInit,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<T> {
+  const response = await fetchResponse(path, options, timeoutMs);
   if (!response.ok) {
-    const body = await response.json().catch(() => ({ detail: "Request failed" }));
-    throw new Error(typeof body.detail === "string" ? body.detail : "Request failed");
+    const body = await response.json().catch(() => ({ detail: "" }));
+    const detail = typeof body.detail === "string" ? body.detail : "";
+    if ([502, 503, 504].includes(response.status)) {
+      throw new Error(detail || "The backend is waking up or temporarily unavailable. Please retry shortly.");
+    }
+    throw new Error(detail || `The backend request failed (${response.status}).`);
   }
-  return response.json();
+  return response.json() as Promise<T>;
 }
 
 export const api = {
   health: () => request<{ status: string; gemini_configured: boolean }>("/api/health"),
-  createConversation: () =>
-    request<Conversation>("/api/conversations", { method: "POST" }),
+  createConversation: (signal?: AbortSignal) =>
+    request<Conversation>("/api/conversations", { method: "POST", signal }),
   listConversations: () => request<Conversation[]>("/api/conversations"),
   getConversation: (id: string) => request<Conversation>(`/api/conversations/${id}`),
   deleteConversation: (id: string) =>
     request<{ deleted: boolean }>(`/api/conversations/${id}`, { method: "DELETE" }),
-  chat: (body: ChatRequest) =>
+  chat: (body: ChatRequest, signal?: AbortSignal) =>
     request<ChatResponse>("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal,
     }),
   transcribe: async (blob: Blob, language: string) => {
-    if (!BASE_URL) throw new Error(MISSING_BACKEND_MESSAGE);
     const form = new FormData();
     form.append("file", blob, "recording.webm");
     form.append("language", language);
-    let response: Response;
-    try {
-      response = await fetch(`${BASE_URL}/api/voice/transcribe`, { method: "POST", body: form });
-    } catch {
-      throw new Error("Cannot reach the Voice AI backend. Check its deployment URL and availability.");
+    const response = await fetchResponse("/api/voice/transcribe", { method: "POST", body: form });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({ detail: "" }));
+      throw new Error(body.detail || `Speech transcription failed (${response.status}).`);
     }
-    if (!response.ok) throw new Error("Backend transcription failed");
     return response.json() as Promise<{ text: string }>;
   },
   synthesize: async (text: string, voice: string, speed: number) => {
-    if (!BASE_URL) throw new Error(MISSING_BACKEND_MESSAGE);
-    let response: Response;
-    try {
-      response = await fetch(`${BASE_URL}/api/voice/synthesize`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, voice, speed }),
-      });
-    } catch {
-      throw new Error("Cannot reach the Voice AI backend. Check its deployment URL and availability.");
+    const response = await fetchResponse("/api/voice/synthesize", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, voice, speed }),
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({ detail: "" }));
+      throw new Error(body.detail || `Speech synthesis failed (${response.status}).`);
     }
-    if (!response.ok) throw new Error("Neural speech synthesis failed");
     return response.blob();
   },
 };
